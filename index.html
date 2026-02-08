@@ -612,6 +612,54 @@
         width: 100%;
       }
     }
+
+    /* Typing indicator for AI chat */
+    .typing-indicator {
+      display: inline-flex;
+      gap: 4px;
+      padding: 12px 16px;
+    }
+
+    .typing-indicator span {
+      width: 8px;
+      height: 8px;
+      background: var(--secondary);
+      border-radius: 50%;
+      animation: typingBounce 1.4s infinite ease-in-out;
+    }
+
+    .typing-indicator span:nth-child(1) {
+      animation-delay: 0s;
+    }
+
+    .typing-indicator span:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+
+    .typing-indicator span:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+
+    @keyframes typingBounce {
+
+      0%,
+      60%,
+      100% {
+        transform: translateY(0);
+        opacity: 0.4;
+      }
+
+      30% {
+        transform: translateY(-6px);
+        opacity: 1;
+      }
+    }
+
+    .chat-message.error-msg {
+      background: #fff0f0;
+      color: #c44;
+      font-size: 13px;
+    }
   </style>
 </head>
 
@@ -655,7 +703,8 @@
         </div>
         <div class="header-right">
           <div class="mood-pill" id="moodDisplay">Take a breath</div>
-          <button class="mood-pill" id="messageBadge" style="display:none; border:none; cursor:pointer;" onclick="openMessageReminders()">0 new</button>
+          <button class="mood-pill" id="messageBadge" style="display:none; border:none; cursor:pointer;"
+            onclick="openMessageReminders()">0 new</button>
           <button class="disconnect-btn" onclick="handleDisconnect()">Disconnect</button>
           <div class="avatar" id="userAvatar"><span>UC</span></div>
         </div>
@@ -715,28 +764,28 @@
         </div>
 
         <!-- JOURNAL -->
-      <div class="section" id="journal">
-        <div class="section-title">
-          <h2>Journal</h2>
-          <span class="badge" style="background: var(--accent-green); color:#295444;">Private space</span>
+        <div class="section" id="journal">
+          <div class="section-title">
+            <h2>Journal</h2>
+            <span class="badge" style="background: var(--accent-green); color:#295444;">Private space</span>
+          </div>
+          <textarea id="journalInput" placeholder="Write freely. No judgement."></textarea>
+          <button onclick="saveJournal()">Save</button>
+          <div id="journalEntries" style="margin-top:16px;"></div>
         </div>
-        <textarea id="journalInput" placeholder="Write freely. No judgement."></textarea>
-        <button onclick="saveJournal()">Save</button>
-        <div id="journalEntries" style="margin-top:16px;"></div>
-      </div>
 
-      <!-- MESSAGE TO SELF -->
-      <div class="section" id="message">
-        <div class="section-title">
-          <h2>Message to yourself</h2>
-          <span class="badge">Gentle reminder</span>
+        <!-- MESSAGE TO SELF -->
+        <div class="section" id="message">
+          <div class="section-title">
+            <h2>Message to yourself</h2>
+            <span class="badge">Gentle reminder</span>
+          </div>
+          <textarea id="selfMessageInput" placeholder="Something kind for later."></textarea>
+          <input id="selfMessageDate" type="datetime-local" style="margin-top:10px;" />
+          <button onclick="saveSelfMessage()">Save message</button>
+          <div id="selfMessageNotice" style="margin-top:16px;"></div>
+          <div id="selfMessageUpcoming" style="margin-top:12px;"></div>
         </div>
-        <textarea id="selfMessageInput" placeholder="Something kind for later."></textarea>
-        <input id="selfMessageDate" type="datetime-local" style="margin-top:10px;" />
-        <button onclick="saveSelfMessage()">Save message</button>
-        <div id="selfMessageNotice" style="margin-top:16px;"></div>
-        <div id="selfMessageUpcoming" style="margin-top:12px;"></div>
-      </div>
 
         <!-- PANIC -->
         <div class="section" id="panic">
@@ -792,23 +841,23 @@
       </div>
     </div>
 
-  <script>
-    const SUPABASE_URL = "https://cccygdsrruoqwnmmjmeo.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_LhOkiTVrCP8YLTGiS1yx4w_dDYKbTzI";
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    <script>
+      const SUPABASE_URL = "https://cccygdsrruoqwnmmjmeo.supabase.co";
+      const SUPABASE_ANON_KEY = "sb_publishable_LhOkiTVrCP8YLTGiS1yx4w_dDYKbTzI";
+      const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    const email = document.getElementById("email");
-    const password = document.getElementById("password");
-    const chatInput = document.getElementById("chatInput");
-    const chatBox = document.getElementById("chatBox");
-    const journalInput = document.getElementById("journalInput");
-    const selfMessageInput = document.getElementById("selfMessageInput");
-    const selfMessageDate = document.getElementById("selfMessageDate");
+      const email = document.getElementById("email");
+      const password = document.getElementById("password");
+      const chatInput = document.getElementById("chatInput");
+      const chatBox = document.getElementById("chatBox");
+      const journalInput = document.getElementById("journalInput");
+      const selfMessageInput = document.getElementById("selfMessageInput");
+      const selfMessageDate = document.getElementById("selfMessageDate");
 
-    let currentUser = null;
-    let currentUserId = null;
-    let sessionId = null;
-    let sessionStartedAt = null;
+      let currentUser = null;
+      let currentUserId = null;
+      let sessionId = null;
+      let sessionStartedAt = null;
 
       /* ---------- TRACKING ---------- */
       async function track(event, payload = {}) {
@@ -987,6 +1036,10 @@
 
         // Stop any active breathing session
         stopBreathing();
+
+        // Clear chat history and chat box
+        clearChatHistory();
+        chatBox.innerHTML = '<div class="chat-message app-msg">App: What\'s on your mind right now?</div>';
 
         // Return to login
         document.getElementById("app").style.display = "none";
@@ -1245,17 +1298,77 @@
       }
 
       /* ---------- CHAT ---------- */
-      function sendMessage() {
-        const input = chatInput.value.trim();
-        if (!input) return;
+      // Conversation history for multi-turn AI chat
+      let chatHistory = [];
+      let isChatLoading = false;
 
+      async function sendMessage() {
+        const input = chatInput.value.trim();
+        if (!input || isChatLoading) return;
+
+        // Show user message immediately
         addMessage("You", input, "user-msg");
         chatInput.value = "";
         track("chat_message_sent", { text: input });
 
-        const state = detectState(input);
-        track("state_detected", { state });
-        respond(state);
+        // Show typing indicator
+        isChatLoading = true;
+        showTypingIndicator();
+
+        try {
+          const response = await fetch('api/chat.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: input,
+              history: chatHistory
+            })
+          });
+
+          const data = await response.json();
+          removeTypingIndicator();
+          isChatLoading = false;
+
+          if (data.success) {
+            // Update history for context
+            chatHistory.push({ role: "user", content: input });
+            chatHistory.push({ role: "assistant", content: data.message });
+
+            // Keep history manageable (last 10 exchanges = 20 messages)
+            if (chatHistory.length > 20) {
+              chatHistory = chatHistory.slice(-20);
+            }
+
+            addMessage("App", data.message, "app-msg");
+            track("chat_app_response", { text: data.message, source: "openai" });
+          } else {
+            // API returned an error, use fallback
+            console.warn("Chat API error:", data.error);
+            fallbackRespond(input);
+          }
+        } catch (error) {
+          console.error("Chat error:", error);
+          removeTypingIndicator();
+          isChatLoading = false;
+
+          // Fallback when API is unavailable
+          fallbackRespond(input);
+        }
+
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      function showTypingIndicator() {
+        const div = document.createElement("div");
+        div.className = "chat-message app-msg";
+        div.id = "typing-indicator";
+        div.innerHTML = '<div class="typing-indicator"><span></span><span></span><span></span></div>';
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      function removeTypingIndicator() {
+        document.getElementById("typing-indicator")?.remove();
       }
 
       function addMessage(sender, text, cls) {
@@ -1263,8 +1376,10 @@
         div.className = `chat-message ${cls}`;
         div.innerText = `${sender}: ${text}`;
         chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
       }
 
+      // Fallback responses when AI is unavailable
       function detectState(t) {
         t = t.toLowerCase();
         if (t.includes("tired") || t.includes("fatigu")) return "tired";
@@ -1274,17 +1389,23 @@
         return "neutral";
       }
 
-      function respond(state) {
+      function fallbackRespond(input) {
+        const state = detectState(input);
         const responses = {
-          tired: "It sounds like you’re exhausted. Rest matters.",
-          anxious: "Let’s slow things down. One step at a time.",
-          sad: "You don’t need to be strong right now.",
-          panic: "Breathe slowly. You’re safe.",
-          neutral: "Thank you for sharing."
+          tired: "It sounds like you're exhausted. Rest matters. I'm here with you.",
+          anxious: "Let's slow things down together. One step at a time.",
+          sad: "You don't need to be strong right now. It's okay to feel this way.",
+          panic: "Breathe slowly with me. You're safe here.",
+          neutral: "Thank you for sharing. I'm here to listen."
         };
         const text = responses[state];
         addMessage("App", text, "app-msg");
-        track("chat_app_response", { state, text });
+        track("chat_app_response", { state, text, source: "fallback" });
+      }
+
+      // Clear chat history on disconnect
+      function clearChatHistory() {
+        chatHistory = [];
       }
 
       /* ---------- JOURNAL ---------- */
